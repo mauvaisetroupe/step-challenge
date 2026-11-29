@@ -70,6 +70,10 @@ const STRINGS: Record<Locale, (format: (n: number) => string) => Strings> = {
         'Semaine active',
         `Un score d'activité de ${WEEKLY_ACTIVITY_GOAL} dans la semaine, la recommandation de l'OMS.`,
       ],
+      'week.cherry': [
+        'La cerise sur le gâteau',
+        `${format(DAILY_GOAL)} pas ou plus les 7 jours de la semaine, et le dimanche en meilleur jour.`,
+      ],
     },
     month: (steps) => [`Mois à ${steps} pas`, `${steps} pas dans le mois.`],
     regular: [
@@ -119,6 +123,10 @@ const STRINGS: Record<Locale, (format: (n: number) => string) => Strings> = {
       'week.active': [
         'Active week',
         `An activity score of ${WEEKLY_ACTIVITY_GOAL} in the week, the WHO recommendation.`,
+      ],
+      'week.cherry': [
+        'The cherry on top',
+        `${format(DAILY_GOAL)} steps or more all 7 days of the week, with Sunday as the best day.`,
       ],
     },
     month: (steps) => [`${steps}-step month`, `${steps} steps in the month.`],

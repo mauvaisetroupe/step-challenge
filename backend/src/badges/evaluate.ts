@@ -200,6 +200,22 @@ function nonSedentaryAwards(days: DayRecord[], today: string) {
     )
 }
 
+/**
+ * The cherry on the cake: the 7 days of the week successful, and Sunday
+ * the best of them (a tie counts). Sunday only grows during the day, so
+ * the badge can come before the end of the week.
+ */
+export function isCherryWeek(weekDays: DayRecord[]) {
+  const sunday = weekDays.find((day) => dayOfWeek(day.date) === 6)
+
+  return (
+    weekDays.length === 7 &&
+    weekDays.every(isSuccessful) &&
+    sunday !== undefined &&
+    weekDays.every((day) => day.steps <= sunday.steps)
+  )
+}
+
 /** Weeks starting in the first month of the badges or later. */
 function weekAwards(
   days: DayRecord[],
@@ -227,6 +243,10 @@ function weekAwards(
 
     if (active) {
       awards.push(award('week.active', week, active))
+    }
+
+    if (isCherryWeek(weekDays)) {
+      awards.push(award('week.cherry', week, addDays(start, 6)))
     }
   }
 

@@ -6,6 +6,7 @@ import { addDays } from './dates.js'
 import {
   evaluateBadges,
   finalPeriods,
+  isCherryWeek,
   rankingAwards,
   type Award,
   type DayRecord,
@@ -179,9 +180,11 @@ describe('evaluateBadges', () => {
       periodsFrom: '2026-11',
     })
 
+    // Every day equal: Sunday ties with the best day, the cherry too.
     assert.deepEqual(ids(awards, 'week.'), [
       'week.100000 2026-W45',
       'week.70000 2026-W45',
+      'week.cherry 2026-W45',
     ])
     assert.equal(find(awards, 'week.70000', '2026-W45')?.earnedOn, '2026-11-06')
   })
@@ -340,5 +343,62 @@ describe('rankingAwards', () => {
       rankingAwards(week, [entry(90_000, true, true), entry(40_000), entry(30_000), entry(20_000)]),
       [],
     )
+  })
+})
+
+describe('the cherry on the cake', () => {
+  // 2026-03-02 is a Monday.
+  it('crowns a perfect week ending on its best day', () => {
+    const awards = evaluateBadges(
+      history('2026-03-02', [11_000, 12_000, 10_000, 13_000, 10_500, 12_500, 14_000]),
+      LATER,
+    )
+
+    assert.deepEqual(find(awards, 'week.cherry', '2026-W10'), {
+      badgeId: 'week.cherry',
+      occurrence: '2026-W10',
+      points: 2,
+      earnedOn: '2026-03-08',
+    })
+  })
+
+  it('counts a Sunday tied with the best day', () => {
+    assert.ok(
+      isCherryWeek(
+        history('2026-03-02', [11_000, 14_000, 10_000, 10_000, 10_000, 10_000, 14_000]),
+      ),
+    )
+  })
+
+  it('needs Sunday to be the best day', () => {
+    assert.equal(
+      isCherryWeek(
+        history('2026-03-02', [11_000, 15_000, 10_000, 10_000, 10_000, 10_000, 14_000]),
+      ),
+      false,
+    )
+  })
+
+  it('needs every day of the week successful and recorded', () => {
+    assert.equal(
+      isCherryWeek(
+        history('2026-03-02', [11_000, 9_999, 10_000, 10_000, 10_000, 10_000, 14_000]),
+      ),
+      false,
+    )
+    assert.equal(
+      isCherryWeek(history('2026-03-03', [11_000, 10_000, 10_000, 10_000, 10_000, 14_000])),
+      false,
+    )
+  })
+
+  it('is earned once per week', () => {
+    const week = [11_000, 12_000, 10_000, 13_000, 10_500, 12_500, 14_000]
+    const awards = evaluateBadges(history('2026-03-02', [...week, ...week]), LATER)
+
+    assert.deepEqual(ids(awards, 'week.cherry'), [
+      'week.cherry 2026-W10',
+      'week.cherry 2026-W11',
+    ])
   })
 })

@@ -33,6 +33,7 @@ export type BadgeFamily =
   | 'activity'
   | 'total'
   | 'ranking'
+  | 'cherry'
 
 export type BadgeDefinition = {
   kind: BadgeKind
@@ -149,6 +150,8 @@ export const BADGES: Record<string, BadgeDefinition> = {
     ]),
   ),
   'week.active': { kind: 'period', family: 'activity', points: 1 },
+  // The cherry on the cake: a nod to Cerise, who asked for the app.
+  'week.cherry': { kind: 'period', family: 'cherry', points: 2 },
   ...Object.fromEntries(
     MONTH_THRESHOLDS.map(({ steps, points }) => [
       `month.${steps}`,

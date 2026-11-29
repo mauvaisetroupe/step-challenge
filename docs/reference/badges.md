@@ -50,6 +50,9 @@ Points de 1 à 4. Les seuils sont des propositions, à ajuster après un essai s
 | Semaine à l'objectif | 70 000 pas dans la semaine (10 000 en moyenne) | 1 |
 | Grosse semaine | 100 000 pas dans la semaine | 2 |
 | Semaine active | Score d'activité de la semaine ≥ 150, la recommandation de l'OMS ([ADR 0010](../adr/0010-daily-activity-minutes.md)) ; seulement pour les jours dont les minutes ont été envoyées | 1 |
+| La cerise sur le gâteau 🍒 | Les 7 jours de la semaine réussis, et le dimanche meilleur jour de la semaine (une égalité compte) | 2 |
+
+**La cerise sur le gâteau** : un clin d'œil à Cerise, qui a demandé cette application. La semaine parfaite est le gâteau, le dimanche au sommet la cerise. Le badge peut tomber dès le dimanche : le dimanche ne fait que monter pendant la journée. Il ne dépend que des pas, donc il marche aussi avec HUAWEI Health. Sa propre famille (`cherry`) lui donne l'icône 🍒 ; une version de l'application qui ne la connaît pas affiche 🏅.
 
 ### Mois (de période, chaque mois)
 
