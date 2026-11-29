@@ -19,6 +19,7 @@ import {
   getHealthConnectLast30Days,
   isHealthConnectAvailable,
   syncActivityMinutes,
+  HealthConnectAccessError,
   syncStatsToServer,
 } from '../../services/stepSync'
 import {
@@ -31,6 +32,7 @@ import { noHealthConnectNotice } from '@/services/noHealthConnectNotice'
 import { syncPhoneSteps } from '@/services/phoneSteps'
 import { loadStepSource } from '@/services/stepSource'
 import TabScreenHeader from '../../components/TabScreenHeader'
+import HealthConnectAccessNotice from '@/components/HealthConnectAccessNotice'
 import HuaweiAccessNotice from '@/components/HuaweiAccessNotice'
 import HuaweiSuggestionCard from '@/components/home/HuaweiSuggestionCard'
 import LastWeekCard from '@/components/home/LastWeekCard'
@@ -74,6 +76,8 @@ export default function HomeScreen() {
   // HUAWEI Health unreadable until the user acts (consent, switch).
   const [huaweiAccess, setHuaweiAccess] =
     useState<HuaweiAccessReason | null>(null)
+  // Access to the steps refused in Health Connect.
+  const [healthConnectDenied, setHealthConnectDenied] = useState(false)
   // Phone without Health Connect (Huawei): says where the steps come from.
   const [noHealthConnect, setNoHealthConnect] = useState(false)
   const [rank, setRank] = useState<WeekRank | null>(null)
@@ -151,6 +155,10 @@ export default function HomeScreen() {
         setHuaweiAccess(null)
       }
 
+      if (!withHealthConnect) {
+        setHealthConnectDenied(false)
+      }
+
       if (Platform.OS !== 'web' && !withHealthConnect && !withHuawei) {
         try {
           deviceToday = await syncPhoneSteps()
@@ -173,6 +181,7 @@ export default function HomeScreen() {
             stats.find((day) => day.date === todayKey)?.steps ?? 0
           setTodaySteps(deviceToday)
           setStepsError(null)
+          setHealthConnectDenied(false)
 
           try {
             await syncStatsToServer(stats)
@@ -186,12 +195,15 @@ export default function HomeScreen() {
             console.error('Activity minutes synchronization error:', err)
           })
         } catch (err) {
-          console.error('Health Connect step read error:', err)
-          setStepsError(
-            err instanceof Error
-              ? err.message
-              : t('home.healthConnectError'),
-          )
+          if (err instanceof HealthConnectAccessError) {
+            setHealthConnectDenied(true)
+          } else {
+            console.error('Health Connect step read error:', err)
+            setHealthConnectDenied(false)
+          }
+
+          // The technical detail stays in the logs and the diagnostics.
+          setStepsError(t('home.healthConnectError'))
         }
       }
 
@@ -294,6 +306,8 @@ export default function HomeScreen() {
 
           {huaweiAccess ? (
             <HuaweiAccessNotice reason={huaweiAccess} onRetry={load} />
+          ) : healthConnectDenied ? (
+            <HealthConnectAccessNotice onRetry={load} />
           ) : stepsError && todaySteps === null ? (
             <Text style={styles.error}>{stepsError}</Text>
           ) : (

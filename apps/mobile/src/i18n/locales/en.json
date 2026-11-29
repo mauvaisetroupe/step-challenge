@@ -536,6 +536,11 @@
     "sync": "Background sync needs Health Connect, which is not available on this phone.",
     "sleepHours": "Sleep hours are used for the activity score and the inactive periods, which need Health Connect, not available on this phone."
   },
+  "healthConnectAccess": {
+    "title": "Step Challenge can't access your steps",
+    "text": "Without access to your steps in Health Connect, Step Challenge can neither count your day nor rank you with your friends. It only reads your steps, no other health data.",
+    "action": "Allow access to my steps"
+  },
   "huaweiAccess": {
     "notAuthorized": {
       "title": "Step Challenge can't access your steps in HUAWEI Health",

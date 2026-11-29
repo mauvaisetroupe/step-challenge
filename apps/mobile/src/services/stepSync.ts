@@ -3,6 +3,7 @@ import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import {
   aggregateGroupByPeriod,
+  getGrantedPermissions,
   getSdkStatus,
   initialize,
   openHealthConnectSettings,
@@ -62,6 +63,43 @@ export const HEALTH_PERMISSIONS: (Permission | BackgroundAccessPermission)[] = [
   { accessType: 'read', recordType: 'Steps' },
   { accessType: 'read', recordType: 'BackgroundAccessPermission' },
 ]
+
+/**
+ * Step Challenge may not read the steps in Health Connect: access
+ * refused at the first launch, or withdrawn later in Health Connect.
+ * Without it the app has nothing to count: the home screen explains it
+ * and offers to allow it (HealthConnectAccessNotice).
+ */
+export class HealthConnectAccessError extends Error {
+  constructor() {
+    super('Health Connect: no permission to read steps')
+    this.name = 'HealthConnectAccessError'
+  }
+}
+
+async function canReadSteps() {
+  return (await getGrantedPermissions()).some(
+    (permission) =>
+      permission.accessType === 'read' && permission.recordType === 'Steps',
+  )
+}
+
+/**
+ * Asks again for the access to the steps. After two refusals Android no
+ * longer shows the dialog: the Health Connect settings open instead.
+ * Returns true when the steps can be read.
+ */
+export async function requestHealthConnectAccess() {
+  await initializeHealthConnect()
+
+  if (await canReadSteps()) {
+    return true
+  }
+
+  openHealthConnectSettings()
+
+  return false
+}
 
 /**
  * Health Connect is installed and up to date. Missing on phones without
@@ -163,6 +201,15 @@ async function initializeHealthConnect({
   }
 }
 
+/** Health Connect ready, and the steps readable, or throws. */
+async function initializeStepReading(options: ReadOptions = {}) {
+  await initializeHealthConnect(options)
+
+  if (!(await canReadSteps())) {
+    throw new HealthConnectAccessError()
+  }
+}
+
 /**
  * Retrieves daily step totals from Health Connect for the given period.
  *
@@ -258,7 +305,7 @@ async function addActivityMinutes(days: DayStat[], count: number, now: Date) {
 export async function getHealthConnectLast30Days(
   options: ReadOptions = {},
 ): Promise<DayStat[]> {
-  await initializeHealthConnect(options)
+  await initializeStepReading(options)
 
   const now = new Date()
 
@@ -285,7 +332,7 @@ export async function getHealthConnectLast30Days(
  * beginning of the current local day until the current time.
  */
 export async function getHealthConnectTodaySteps() {
-  await initializeHealthConnect()
+  await initializeStepReading()
 
   const now = new Date()
   const startOfDay = getStartOfDay(now)
