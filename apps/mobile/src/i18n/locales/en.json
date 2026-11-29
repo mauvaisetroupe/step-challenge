@@ -70,7 +70,8 @@
       "app": "App",
       "version": "Version",
       "update": "Update",
-      "updateDetail": "Opens the Step Challenge page in the Play Store, which offers the update if there is one."
+      "updateDetail": "Opens the Step Challenge page in the Play Store, which offers the update if there is one.",
+      "dedication": "🍒 For Cerise, who came up with the idea for this app. The badge \"The cherry on top\" is for her."
     },
     "legal": {
       "title": "Legal",

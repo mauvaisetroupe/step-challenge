@@ -97,6 +97,7 @@ const FAMILY_ICONS: Record<string, string> = {
   activity: '⚡',
   total: '🌍',
   ranking: '🏆',
+  cherry: '🍒',
 }
 
 export function badgeIcon(family: string) {

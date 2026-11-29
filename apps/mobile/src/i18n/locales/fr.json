@@ -72,7 +72,8 @@
       "app": "Application",
       "version": "Version",
       "update": "Mettre à jour",
-      "updateDetail": "Ouvre la page de Step Challenge dans le Play Store, qui propose la mise à jour s'il en existe une."
+      "updateDetail": "Ouvre la page de Step Challenge dans le Play Store, qui propose la mise à jour s'il en existe une.",
+      "dedication": "🍒 Pour Cerise, qui a eu l'idée de cette application. Le badge « La cerise sur le gâteau » est pour elle."
     },
     "legal": {
       "title": "Informations légales",

@@ -54,6 +54,9 @@ export default function AboutSettingsScreen() {
           <Description>{t('settings.about.updateDetail')}</Description>
         </>
       )}
+
+      {/* For Cerise, who asked for the app (and the cherry badge). */}
+      <Description>{t('settings.about.dedication')}</Description>
     </SettingsPage>
   )
 }
