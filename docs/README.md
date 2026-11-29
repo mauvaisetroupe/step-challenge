@@ -36,6 +36,7 @@ Faire tourner :
 - [Badges, points et niveaux](reference/badges.md) : catalogue, règles d'attribution, courbe des niveaux (brouillon)
 - [Surface d'exposition](reference/exposure.md) : tout ce qui est accessible sans authentification
 - [Vérification Huawei Health Kit](reference/huawei-verification.md) : exigences de Huawei pour lever la limite de 100 utilisateurs, et état de chacune
+- [HUAWEI : ce qu'il reste à faire](reference/huawei-roadmap.md) : la liste unique des tâches restantes (publications, testeurs, `vps-infra`, vérification, téléphones sans services Google)
 - [Exploitation](exploitation.md) : pour qui héberge l'API (images, variables, démarrage, mises à jour, retour en
   arrière). Elle reste à la racine de `docs/` : l'ADR 0011 et le dépôt `vps-infra` y renvoient.
 
