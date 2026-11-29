@@ -35,6 +35,7 @@ import HuaweiAccessNotice from '@/components/HuaweiAccessNotice'
 import HuaweiSuggestionCard from '@/components/home/HuaweiSuggestionCard'
 import LastWeekCard from '@/components/home/LastWeekCard'
 import LevelCard from '@/components/home/LevelCard'
+import QuoteOfTheDay from '@/components/home/QuoteOfTheDay'
 import StreakCard from '@/components/home/StreakCard'
 import WeekRankCard from '@/components/home/WeekRankCard'
 import DayProgressRing from '@/components/stats/DayProgressRing'
@@ -343,6 +344,8 @@ export default function HomeScreen() {
               onOpenBadges={() => router.push('/badges')}
             />
           )}
+
+          <QuoteOfTheDay />
         </ScrollView>
       )}
     </SafeAreaView>
