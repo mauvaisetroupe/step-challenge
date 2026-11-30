@@ -10,7 +10,8 @@ import {
   countHoursWithSteps,
   countMinutesWithSteps,
   formatUtcOffset,
-  parseHourlySteps,
+  isMinuteDetailUsable,
+  parseMinuteSlices,
   parsePolymerizeResponse,
   type PolymerizeRequest,
 } from './huaweiRest'
@@ -194,19 +195,63 @@ describe('hourly detail', () => {
     assert.deepEqual(countHoursWithSteps(null), { hours: 0, withSteps: 0 })
   })
 
-  it('gives the steps of each local hour until the end', () => {
-    const end = new Date(2026, 10, 24, 3, 30)
-    const at = (hour: number, steps: number) => ({
-      startTime: new Date(2026, 10, 24, hour).getTime(),
-      sampleSet: [
-        { samplePoints: [{ value: [{ fieldName: 'steps', integerValue: steps }] }] },
-      ],
-    })
+  it('asks for one-minute groups of a given day', () => {
+    const start = new Date(2026, 10, 23)
+    const end = new Date(2026, 10, 24)
+    const request = buildMinuteRequest(end, start)
+
+    assert.equal(request.startTime, start.getTime())
+    assert.equal(request.endTime, end.getTime())
+  })
+})
+
+describe('minute slices', () => {
+  const start = new Date(2026, 10, 24, 8)
+  const end = new Date(2026, 10, 24, 8, 4)
+  const at = (minute: number, steps: number) => ({
+    startTime: new Date(2026, 10, 24, 8, minute).getTime(),
+    sampleSet: [
+      { samplePoints: [{ value: [{ fieldName: 'steps', integerValue: steps }] }] },
+    ],
+  })
+
+  it('gives one slice per minute, 0 when missing', () => {
+    const slices = parseMinuteSlices(
+      { group: [at(1, 110), at(3, 40), at(9, 50)] },
+      start,
+      end,
+    )
 
     assert.deepEqual(
-      parseHourlySteps({ group: [at(1, 120), at(3, 35)] }, end),
-      [0, 120, 0, 35],
+      slices.map((slice) => slice.steps),
+      [0, 110, 0, 40],
     )
-    assert.deepEqual(parseHourlySteps(null, end), [0, 0, 0, 0])
+    assert.equal(
+      slices[2].start.getTime(),
+      new Date(2026, 10, 24, 8, 2).getTime(),
+    )
+    assert.equal(parseMinuteSlices(null, start, end).length, 4)
+  })
+
+  it('trusts the minutes of a watch', () => {
+    const slices = parseMinuteSlices({ group: [at(1, 130)] }, start, end)
+
+    assert.equal(isMinuteDetailUsable(slices, 130), true)
+  })
+
+  it('trusts an empty day', () => {
+    assert.equal(isMinuteDetailUsable(parseMinuteSlices(null, start, end), 0), true)
+  })
+
+  it('distrusts empty minutes on a day with steps', () => {
+    const slices = parseMinuteSlices(null, start, end)
+
+    assert.equal(isMinuteDetailUsable(slices, 8_000), false)
+  })
+
+  it('distrusts a minute beyond any cadence', () => {
+    const slices = parseMinuteSlices({ group: [at(2, 2_400)] }, start, end)
+
+    assert.equal(isMinuteDetailUsable(slices, 2_400), false)
   })
 })

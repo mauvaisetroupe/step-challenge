@@ -23,10 +23,12 @@ import {
   HEALTH_PERMISSIONS,
   isHealthConnectAvailable,
   openHealthConnectSettingsIfAvailable,
-  syncLast30Days,
+  syncActivityMinutes,
+  syncStatsToServer,
   syncTodaySteps,
 } from '../../services/stepSync'
-import { getHuaweiHourlySteps } from '@/services/huaweiHealth'
+import { getHuaweiLast30Days, getHuaweiStepSlices } from '@/services/huaweiHealth'
+import { isMinuteDetailUsable } from '@/services/huaweiRest'
 import { noHealthConnectNotice } from '@/services/noHealthConnectNotice'
 import { syncPhoneSteps } from '@/services/phoneSteps'
 import { loadStepSource, useStepSource } from '@/services/stepSource'
@@ -375,8 +377,9 @@ export default function StatsScreen() {
       //   detail. The phone step counter, when the build has it, first
       //   sends today's steps.
 
-      // Huawei Health chosen (ADR 0013): no detail by the minute, the
-      // views read the database, after sending the 30 days.
+      // Huawei Health chosen (ADR 0013): the 1-day view reads its steps
+      // by the minute, the other views the database, after sending the
+      // 30 days.
       const withHuawei =
         Platform.OS === 'android' && (await loadStepSource()) === 'huawei'
       const withHealthConnect =
@@ -388,7 +391,15 @@ export default function StatsScreen() {
 
       if (withHuawei && !pastDay) {
         try {
-          await syncLast30Days()
+          const days = await getHuaweiLast30Days()
+
+          await syncStatsToServer(days)
+
+          // In the background: the score of the views follows at the
+          // next load.
+          syncActivityMinutes(days).catch((err) => {
+            console.error('Activity minutes synchronization error:', err)
+          })
         } catch (err) {
           console.error('Huawei Health sync failed:', err)
         }
@@ -477,18 +488,17 @@ export default function StatsScreen() {
         }
 
         // 1 day: no detail by the minute without Health Connect. Huawei
-        // Health has steps per hour when a watch uploads them.
-        let hours: number[] = []
+        // Health has it when a watch uploads it (ADR 0013, amendment of
+        // 2026-11-30); coarser samples still give the hours.
+        let slices: StepSlice[] = []
 
         if (withHuawei) {
-          const end = pastDay
-            ? new Date(getDayRange(day).end.getTime() - 1)
-            : now
+          const { start, end } = getDayRange(day, now)
 
           try {
-            hours = await getHuaweiHourlySteps(end)
+            slices = await getHuaweiStepSlices(start, end)
           } catch (err) {
-            console.error('HUAWEI Health hourly read failed:', err)
+            console.error('HUAWEI Health minute read failed:', err)
           }
 
           if (!isLatest()) {
@@ -496,8 +506,20 @@ export default function StatsScreen() {
           }
         }
 
-        setHuaweiHours(hours.some((steps) => steps > 0) ? hours : [])
-        setDaySlices([])
+        const daySteps = slices.reduce((sum, slice) => sum + slice.steps, 0)
+        const usable = daySteps > 0 && isMinuteDetailUsable(slices, daySteps)
+
+        // Hours up to now for today, to 23:00 for a past day.
+        const lastMoment = pastDay
+          ? new Date(getDayRange(day).end.getTime() - 1)
+          : now
+
+        setHuaweiHours(
+          daySteps > 0 && !usable
+            ? hourlyStepsFromSlices(slices, lastMoment)
+            : [],
+        )
+        setDaySlices(usable ? slices : [])
         setDailyStats([])
         setMonthlyStats([])
 
@@ -660,10 +682,10 @@ export default function StatsScreen() {
         </View>
 
         <DaySwipeArea
-          enabled={period === '1d' && healthConnect}
+          enabled={period === '1d' && (healthConnect || stepSource === 'huawei')}
           onSwipe={shiftDay}
         >
-          {period === '1d' && healthConnect && (
+          {period === '1d' && (healthConnect || stepSource === 'huawei') && (
             <DayNavigator
               day={day}
               today={getStartOfDay(new Date())}
@@ -799,11 +821,9 @@ export default function StatsScreen() {
                   period={period}
                   ready={!loading}
                   emptyMessage={
-                    healthConnect
+                    healthConnect || stepSource === 'huawei'
                       ? undefined
-                      : stepSource === 'huawei'
-                        ? t('huaweiSource.activityScore')
-                        : `${t('noHealthConnect.activityScore')} ${noHealthConnectNotice(t)}`
+                      : `${t('noHealthConnect.activityScore')} ${noHealthConnectNotice(t)}`
                   }
                 />
               ) : (

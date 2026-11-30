@@ -5,6 +5,7 @@ import {
 
 import { wakeHuaweiHms } from '../../modules/step-sync'
 import type { DayStat } from '../api/steps'
+import type { StepSlice } from './inactivity'
 import {
   recordHuaweiGranted,
   recordHuaweiWithdrawn,
@@ -16,7 +17,7 @@ import {
   countHoursWithSteps,
   countMinutesWithSteps,
   huaweiAccessReasonOf,
-  parseHourlySteps,
+  parseMinuteSlices,
   parsePolymerizeResponse,
   POLYMERIZE_URL,
 } from './huaweiRest'
@@ -245,12 +246,26 @@ export async function getHuaweiLast30Days(): Promise<DayStat[]> {
 }
 
 /**
- * Steps of each hour of `day`, until `end` (now for today, the last
- * millisecond of the day otherwise), for the 1-day timeline. All zeros
- * when the device only uploads daily totals (a phone's step counter).
+ * A HUAWEI access token shared by several reads: one sign-in for the
+ * minutes of several days. Filled at the first read.
  */
-export async function getHuaweiHourlySteps(end: Date) {
-  return parseHourlySteps(await polymerize(buildHourlyRequest(end)), end)
+export type HuaweiSession = { token?: string }
+
+/**
+ * Steps in 1-minute slices between two dates, as Health Connect gives
+ * them (getHealthConnectStepSlices): the 1-day curve, the inactive
+ * periods and the activity minutes (ADR 0013, amendment of 2026-11-30).
+ * All zeros when the device only uploads daily totals (a phone's step
+ * counter): check with isMinuteDetailUsable.
+ */
+export async function getHuaweiStepSlices(
+  start: Date,
+  end: Date,
+  session: HuaweiSession = {},
+): Promise<StepSlice[]> {
+  const response = await polymerize(buildMinuteRequest(end, start), session)
+
+  return parseMinuteSlices(response, start, end)
 }
 
 /**
@@ -271,15 +286,21 @@ export async function getHuaweiTodayMinuteDetail() {
   )
 }
 
-/** Calls the REST API with a fresh token; the parsed JSON response. */
-async function polymerize(request: object): Promise<unknown> {
-  let token = (await signInHuaweiHealth()).token
-  let response = await postPolymerize(request, token)
+/**
+ * Calls the REST API with the session's token, or a fresh one; the
+ * parsed JSON response.
+ */
+async function polymerize(
+  request: object,
+  session: HuaweiSession = {},
+): Promise<unknown> {
+  session.token ??= (await signInHuaweiHealth()).token
+  let response = await postPolymerize(request, session.token)
 
   // An expired or revoked token: sign in again, once.
   if (response.status === 401) {
-    token = (await signInHuaweiHealth()).token
-    response = await postPolymerize(request, token)
+    session.token = (await signInHuaweiHealth()).token
+    response = await postPolymerize(request, session.token)
 
     // Fresh token with the step permission, still rejected: Step
     // Challenge unticked in HUAWEI Health Kit (seen on a Pixel,

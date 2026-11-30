@@ -56,14 +56,10 @@ export default function ActivitySettingsScreen() {
     <SettingsPage>
       <Description>{t('settings.activity.description')}</Description>
 
-      {stepSource === 'huawei' ? (
-        <Description>{t('huaweiSource.sleepHours')}</Description>
-      ) : (
-        healthConnect === false && (
-          <Description>
-            {`${t('noHealthConnect.sleepHours')} ${noHealthConnectNotice(t)}`}
-          </Description>
-        )
+      {stepSource !== 'huawei' && healthConnect === false && (
+        <Description>
+          {`${t('noHealthConnect.sleepHours')} ${noHealthConnectNotice(t)}`}
+        </Description>
       )}
 
       <Card>

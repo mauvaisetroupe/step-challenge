@@ -1,4 +1,5 @@
 import type { DayStat } from '../api/steps'
+import { SLICE_MINUTES, type StepSlice } from './inactivity'
 
 /**
  * Request and response of the Health Kit REST API used to read the
@@ -89,28 +90,86 @@ export function parsePolymerizeResponse(
  * every hour then comes back empty.
  */
 export function buildHourlyRequest(end: Date) {
-  return buildDetailRequest(end, 3_600_000)
+  return buildDetailRequest(startOfDay(end), end, 3_600_000)
 }
 
 /**
- * Steps grouped by minute, from the local midnight of `end` to `end`:
- * does the device upload the detail that the activity minutes need
- * (ADR 0010)? Diagnostic only for now.
+ * Steps grouped by minute, from `start` (the local midnight of `end` by
+ * default) to `end`: the 1-day curve, the inactive periods and the
+ * activity minutes (ADR 0013, amendment of 2026-11-30).
  */
-export function buildMinuteRequest(end: Date) {
-  return buildDetailRequest(end, 60_000)
+export function buildMinuteRequest(end: Date, start = startOfDay(end)) {
+  return buildDetailRequest(start, end, SLICE_MINUTES * 60_000)
 }
 
-function buildDetailRequest(end: Date, duration: number) {
-  const midnight = new Date(end)
-  midnight.setHours(0, 0, 0, 0)
-
+function buildDetailRequest(start: Date, end: Date, duration: number) {
   return {
     polymerizeWith: [{ dataTypeName: 'com.huawei.continuous.steps.delta' }],
-    startTime: midnight.getTime(),
+    startTime: start.getTime(),
     endTime: end.getTime(),
     groupByTime: { duration },
   }
+}
+
+function startOfDay(date: Date) {
+  const midnight = new Date(date)
+  midnight.setHours(0, 0, 0, 0)
+
+  return midnight
+}
+
+/**
+ * One slice per minute from `start` to `end`, the shape Health Connect
+ * gives (stepSlices.ts); a minute missing from the response has 0 steps.
+ */
+export function parseMinuteSlices(
+  response: unknown,
+  start: Date,
+  end: Date,
+): StepSlice[] {
+  const sliceMs = SLICE_MINUTES * 60_000
+  const count = Math.ceil((end.getTime() - start.getTime()) / sliceMs)
+  const slices = Array.from({ length: count }, (_, index) => ({
+    start: new Date(start.getTime() + index * sliceMs),
+    steps: 0,
+  }))
+
+  for (const group of (response as PolymerizeResponse)?.group ?? []) {
+    if (typeof group.startTime !== 'number') {
+      continue
+    }
+
+    const index = Math.floor((group.startTime - start.getTime()) / sliceMs)
+
+    if (index >= 0 && index < slices.length) {
+      slices[index].steps += groupSteps(group)
+    }
+  }
+
+  return slices
+}
+
+/**
+ * Beyond this in one minute, the device uploads coarser samples credited
+ * to a single minute: the fastest running stays under ~220 steps a
+ * minute.
+ */
+export const MAX_STEPS_PER_MINUTE = 250
+
+/**
+ * Whether the minutes can be trusted for the cadence (ADR 0013,
+ * amendment of 2026-11-30): not when they are all empty although the
+ * day has steps (a phone's step counter uploads daily totals only), nor
+ * when a minute has more steps than anyone can walk or run.
+ */
+export function isMinuteDetailUsable(slices: StepSlice[], daySteps: number) {
+  const total = slices.reduce((sum, slice) => sum + slice.steps, 0)
+
+  if (total === 0 && daySteps > 0) {
+    return false
+  }
+
+  return slices.every((slice) => slice.steps <= MAX_STEPS_PER_MINUTE)
 }
 
 /**
@@ -158,29 +217,6 @@ export function huaweiAccessReasonOf(
   }
 
   return null
-}
-
-/**
- * Steps of each local hour, from midnight to the hour of `end`, the
- * shape of the 1-day timeline (hourlyStepsFromSlices); an hour missing
- * from the response has 0 steps.
- */
-export function parseHourlySteps(response: unknown, end: Date) {
-  const hours = Array.from({ length: end.getHours() + 1 }, () => 0)
-
-  for (const group of (response as PolymerizeResponse)?.group ?? []) {
-    if (typeof group.startTime !== 'number') {
-      continue
-    }
-
-    const hour = new Date(group.startTime).getHours()
-
-    if (hour < hours.length) {
-      hours[hour] += groupSteps(group)
-    }
-  }
-
-  return hours
 }
 
 type Group = NonNullable<PolymerizeResponse['group']>[number]

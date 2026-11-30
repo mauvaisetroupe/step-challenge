@@ -15,7 +15,13 @@ import {
 
 import { getMySteps, postMySteps, type DayStat } from '../api/steps'
 import { computeDayActivity } from './activity'
-import { getHuaweiLast30Days } from './huaweiHealth'
+import {
+  getHuaweiLast30Days,
+  getHuaweiStepSlices,
+  type HuaweiSession,
+} from './huaweiHealth'
+import { isMinuteDetailUsable } from './huaweiRest'
+import type { StepSlice } from './inactivity'
 import { syncPhoneSteps } from './phoneSteps'
 import { loadSleepHours } from './sleepHours'
 import { getHealthConnectStepSlices } from './stepSlices'
@@ -39,8 +45,9 @@ const ACTIVITY_DAYS = 3
  * them for the 30 days, not only the last ones.
  */
 // Versioned: a new version of the calculation recomputes the 30 days
-// once (v2: inactivity broken by 100 steps instead of 200).
-const ACTIVITY_BACKFILL_KEY = '@step-challenge/activity-backfill-done-v2'
+// once (v2: inactivity broken by 100 steps instead of 200; v3: the
+// minutes of HUAWEI Health, ADR 0013).
+const ACTIVITY_BACKFILL_KEY = '@step-challenge/activity-backfill-done-v3'
 
 /** Sends the activity minutes of the 30 days again at the next sync. */
 export async function requestActivityBackfill() {
@@ -264,10 +271,42 @@ async function getHealthConnectDailyStats(
 }
 
 /**
+ * The steps of a day in 1-minute slices, or null when they cannot give
+ * its activity minutes.
+ */
+type SliceReader = (
+  start: Date,
+  end: Date,
+  daySteps: number,
+) => Promise<StepSlice[] | null>
+
+const readHealthConnectSlices: SliceReader = (start, end) =>
+  getHealthConnectStepSlices(start, end)
+
+/**
+ * HUAWEI Health, one sign-in for all the days; null for a day without
+ * trustworthy minutes (ADR 0013, amendment of 2026-11-30).
+ */
+function huaweiSliceReader(): SliceReader {
+  const session: HuaweiSession = {}
+
+  return async (start, end, daySteps) => {
+    const slices = await getHuaweiStepSlices(start, end, session)
+
+    return isMinuteDetailUsable(slices, daySteps) ? slices : null
+  }
+}
+
+/**
  * Adds the activity minutes (ADR 0010) to the last `count` days, read
  * minute by minute. A day that cannot be read keeps its steps only.
  */
-async function addActivityMinutes(days: DayStat[], count: number, now: Date) {
+async function addActivityMinutes(
+  days: DayStat[],
+  count: number,
+  now: Date,
+  readSlices: SliceReader = readHealthConnectSlices,
+) {
   // slice(-0) would take every day.
   if (count <= 0) {
     return days
@@ -281,12 +320,11 @@ async function addActivityMinutes(days: DayStat[], count: number, now: Date) {
     const end = new Date(year, month - 1, date + 1)
 
     try {
-      const slices = await getHealthConnectStepSlices(
-        start,
-        end < now ? end : now,
-      )
+      const slices = await readSlices(start, end < now ? end : now, day.steps)
 
-      Object.assign(day, computeDayActivity(slices, sleepHours))
+      if (slices) {
+        Object.assign(day, computeDayActivity(slices, sleepHours))
+      }
     } catch (error) {
       console.error(`Activity minutes of ${day.date} unavailable:`, error)
     }
@@ -388,13 +426,20 @@ export async function syncStatsToServer(
  * Computes the activity minutes of the last days (ACTIVITY_DAYS, or the
  * 30 days until they were sent once) and sends them with their steps.
  * Separate from the steps so that a screen can show and send the steps
- * first: the minutes read Health Connect minute by minute, which takes
- * a while for 30 days.
+ * first: the minutes read the source minute by minute, which takes a
+ * while for 30 days.
  */
 export async function syncActivityMinutes(days: DayStat[]) {
   const copies = days.map(({ date, steps }) => ({ date, steps }))
   const withMinutes = (
-    await addActivityMinutes(copies, await defaultActivityDays(), new Date())
+    await addActivityMinutes(
+      copies,
+      await defaultActivityDays(),
+      new Date(),
+      (await loadStepSource()) === 'huawei'
+        ? huaweiSliceReader()
+        : readHealthConnectSlices,
+    )
   ).filter((day) => day.activeMinutes != null)
 
   if (withMinutes.length === 0) {
@@ -415,9 +460,18 @@ export async function syncActivityMinutes(days: DayStat[]) {
 export async function syncLast30Days(
   options: ReadOptions = {},
 ): Promise<string[]> {
-  // Huawei Health: daily totals only, no activity minutes.
+  // Huawei Health: the steps first, then the activity minutes of the
+  // days whose minutes it has (ADR 0013, amendment of 2026-11-30).
   if ((await loadStepSource()) === 'huawei') {
-    return syncStatsToServer(await getHuaweiLast30Days())
+    const days = await getHuaweiLast30Days()
+    const updated = await syncStatsToServer(days)
+    const minutes = await syncActivityMinutes(days).catch((error) => {
+      console.error('HUAWEI Health activity minutes unavailable:', error)
+
+      return []
+    })
+
+    return [...new Set([...updated, ...minutes])]
   }
 
   // Without Health Connect: the phone step counter when the build has it

@@ -41,6 +41,7 @@ import {
   openHealthConnectSettingsIfAvailable,
   previewReplacement,
   replaceStoredSteps,
+  requestActivityBackfill,
   syncLast30Days,
 } from '@/services/stepSync'
 import { useTheme } from '@/theme'
@@ -161,6 +162,10 @@ export default function StepSourceSettingsScreen() {
         await syncLast30Days().catch((error) => {
           console.error('Sync after the source change failed:', error)
         })
+
+        // The activity minutes of the 30 days, from the new source, at
+        // the next opening of the home screen (in the background).
+        await requestActivityBackfill()
 
         await load()
 

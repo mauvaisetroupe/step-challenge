@@ -136,6 +136,12 @@ export default function HomeScreen() {
           } catch (err) {
             console.error('Step synchronization error:', err)
           }
+
+          // In the background, as with Health Connect: the minutes of
+          // the last days, when the device uploads them (ADR 0013).
+          syncActivityMinutes(stats).catch((err) => {
+            console.error('Activity minutes synchronization error:', err)
+          })
         } catch (err) {
           console.error('Huawei Health step read error:', err)
 
