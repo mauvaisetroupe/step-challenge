@@ -1,6 +1,6 @@
 # HUAWEI : ce qu'il reste à faire
 
-Liste unique de ce qu'il reste pour que Step Challenge marche bien avec HUAWEI Health et passe la vérification Health Kit. Mise à jour le 2026-11-29, après la publication de la 1.19.0.
+Liste unique de ce qu'il reste pour que Step Challenge marche bien avec HUAWEI Health et passe la vérification Health Kit. Mise à jour le 2026-11-30, après la publication de la 1.20.0.
 
 Les exigences de Huawei, point par point, sont dans [Vérification Huawei Health Kit](huawei-verification.md) ; l'historique technique dans [l'intégration Huawei](../explanation/huawei-integration.md). Cocher ici au fur et à mesure, et reporter les étapes importantes dans [`STATUS.md`](../STATUS.md).
 
@@ -13,17 +13,19 @@ Les exigences de Huawei, point par point, sont dans [Vérification Huawei Health
 - Historique d'un mois (scope `historydata.open.month`) : 1.17.0, confirmé chez la testeuse.
 - Accord explicite, journal des accords et des autorisations HUAWEI, export, choix de l'historique au retrait (ADR 0017) : 1.18.0, `api-v1.6.0` ; conditions et politique du 2026-11-27 (âge minimum 16 ans).
 - Relecture des 30 derniers jours, à la baisse (ADR 0013, amendement du 2026-11-27) : 1.19.0, `api-v1.7.0`.
+- Pas minute par minute de HUAWEI Health : courbe 1j, inactivité, minutes actives et score (ADR 0013, amendement du 2026-11-30) : codé, pour la 1.21.0, sans changement d'API.
 
 ## 1. Finir les publications en cours (le mainteneur)
 
 - [ ] Tag `mobile-v1.19.0` (absent du dépôt local le 2026-11-29).
-- [ ] Vérifier que `api-v1.7.0` est en service : `ssh -t vps-ovh sudo -iu step grep VERSION app/.env`.
-- [ ] Pousser le site (`architech-sport`) : conditions, politique, aide et FAQ des 1.18.0 et 1.19.0.
+- [x] `api-v1.8.0` en service (déployée le 2026-11-29).
+- [ ] Pousser le site (`architech-sport`) : conditions, politique, aide et FAQ des 1.18.0 et 1.19.0 ; l'aide HUAWEI Health (détail minute par minute) avec la 1.21.0.
 - [ ] Avec un compte Google neuf : la case d'accord à la création du compte (pas testable avec le build de debug).
 
 ## 2. Retours des testeurs
 
-- [ ] **Testeuse HUAWEI** : diagnostic de la 1.18.0 ou plus, ligne « Détail à la minute ». Beaucoup de minutes et au plus ~200 pas par minute : brancher les pas par minute sur les blocs Très actif / Actif / Inactif et le score d'activité (amendement de l'ADR 0013). Peu de minutes ou des valeurs énormes : garder l'état actuel et le dire dans l'aide.
+- [x] **Testeuse HUAWEI** : diagnostic de la 1.20.0 (2026-11-30), ligne « Détail à la minute » : beaucoup de minutes, cadence réaliste. Branché (ADR 0013, amendement du 2026-11-30).
+- [ ] **Testeuse HUAWEI**, avec la 1.21.0 : courbe 1j, inactivité et score sur aujourd'hui et sur des jours passés (le détail à la minute est-il gardé sur 30 jours ?).
 - [ ] **Testeuse Mi Fitness** (pas en double) : corriger Santé Connect (aide Santé Connect, section 5), puis **Relire mes 30 derniers jours**. Un jour de plus de 30 jours : correction en base par le mainteneur. Si les doublons reviennent à chaque séance de sport : un diagnostic des enregistrements bruts par source, puis peut-être un filtrage.
 
 ## 3. Ce que la politique annonce et que le serveur ne fait pas encore (`vps-infra`)
