@@ -1,7 +1,7 @@
 # ADR 0013 — Une seule source de pas, choisie par l'utilisateur ; Huawei Health lu par son API cloud
 
 - **Statut** : Accepté
-- **Date** : 2026-11-24, amendé le 2026-11-26 (suggestion de Huawei Health sur l'Accueil, annulation de l'autorisation HUAWEI, courbe 1j heure par heure, historique d'un mois) et le 2026-11-27 (relecture des 30 derniers jours, à la baisse)
+- **Date** : 2026-11-24, amendé le 2026-11-26 (suggestion de Huawei Health sur l'Accueil, annulation de l'autorisation HUAWEI, courbe 1j heure par heure, historique d'un mois) le 2026-11-27 (relecture des 30 derniers jours, à la baisse) et le 2026-11-30 (pas minute par minute de Huawei Health)
 - **Décideur** : mauvaisetroupe
 
 ## Contexte
@@ -145,6 +145,8 @@ Changer de source demande une confirmation : « Les pas des 30 derniers jours se
 
 ### Ce qui ne fonctionne qu'avec Santé Connect
 
+> Depuis le 2026-11-30, la courbe, l'inactivité, les minutes actives et le score viennent aussi de Huawei Health quand l'appareil envoie le détail : voir « Les pas minute par minute de Huawei Health » plus bas.
+
 La courbe minute par minute de Statistiques → 1j, les périodes d'inactivité, les minutes actives et le score ([ADR 0010](0010-daily-activity-minutes.md)), l'explication du surplus et les sources par application. Avec Huawei Health, ces emplacements affichent une phrase (« Détail non disponible avec Huawei Health ») plutôt qu'une zone vide ou une erreur. Les jours envoyés par Huawei Health n'ont pas de minutes actives (`NULL`, déjà affiché comme une absence de donnée). Le détail minute par minute existe dans l'API REST (même route, regroupement par minute) : à évaluer plus tard, hors de cette décision.
 
 Statistiques rappelle la source sous les graphiques (« Pas lus dans Huawei Health »).
@@ -196,6 +198,22 @@ Si l'API REST devenait inaccessible (refus de Huawei à la vérification, par ex
 
 Aucun risque de triche nouveau : un client peut déjà envoyer n'importe quel total plus grand.
 
+### Les pas minute par minute de Huawei Health (amendement du 2026-11-30)
+
+**Constat** (testeuse HUAWEI, 1.20.0, 2026-11-30, ligne « Détail à la minute » du diagnostic) : avec une montre Huawei, l'API REST regroupée par minute (`groupByTime.duration` de 60 000 ms) renvoie des pas répartis sur un grand nombre de minutes de la journée, au plus 130 pas en une minute : une cadence de marche réaliste, sans paquets envoyés d'un coup. C'est le détail dont la cadence a besoin ([ADR 0010](0010-daily-activity-minutes.md)).
+
+**Décision** : avec Huawei Health, les pas minute par minute remplacent ceux de Santé Connect pour tout ce qui en dépend, avec les mêmes calculs et les mêmes seuils (100 et 130 pas par minute, inactivité, heures de sommeil) :
+
+- **Statistiques → 1j** : courbe, périodes d'inactivité et résumé d'activité, sur les 30 derniers jours (navigation par jour comme avec Santé Connect). Une seule requête par jour affiché, à la minute ; les heures de la courbe en sont la somme (la requête heure par heure de l'amendement du 2026-11-26 disparaît de l'écran, le diagnostic la garde) ;
+- **synchronisation** : les minutes actives, très actives et inactives des derniers jours sont envoyées avec les pas, comme avec Santé Connect (`ACTIVITY_DAYS`, ou les 30 jours une fois après la mise à jour, une nouvelle source ou de nouvelles heures de sommeil). Une requête par jour, avec un seul jeton pour toutes ; l'Accueil les envoie en arrière-plan, après les pas ;
+- **score d'activité et heures de sommeil** : disponibles avec Huawei Health, puisque les minutes sont en base.
+
+**Détail inutilisable** : un jour sans aucun pas à la minute alors que son total en a (podomètre d'un téléphone non Huawei, qui n'envoie que le total), ou avec une minute à plus de 250 pas (des échantillons grossiers crédités à une seule minute, la course la plus rapide restant sous ~220 pas par minute), n'a pas de minutes d'activité : rien n'est envoyé (`NULL`, comme avant) et la courbe 1j montre les heures quand elles ont des pas, sinon le message actuel. Mieux vaut pas de score qu'un score faux.
+
+**Historique** : la profondeur du détail à la minute dans le cloud de Huawei n'est pas vérifiée au-delà du jour même ; un jour passé sans détail tombe dans le cas ci-dessus.
+
+**Le serveur ne change pas** : les minutes suivent le total (ADR 0010). Un jour dont le total en base est plus haut que celui de Huawei Health (envoyé avant par une autre source) garde ses minutes.
+
 ### Confidentialité
 
 - **Chemin des données** : cloud de Huawei → téléphone → notre serveur, comme les pas de Santé Connect passent du téléphone au serveur. Le jeton HUAWEI reste sur le téléphone.
@@ -210,7 +228,7 @@ Aucun risque de triche nouveau : un client peut déjà envoyer n'importe quel to
 - ✅ Pas de gel de HMS Core, pas de module natif pour la lecture, pas de jeton sur le serveur.
 - ✅ Pas de nouvelle route ni de migration.
 - ⚠️ Les pas Huawei arrivent avec le délai de la synchronisation de Huawei Health vers le cloud.
-- ⚠️ Avec Huawei Health : pas de synchronisation en arrière-plan dans un premier temps, ni de détail minute par minute.
+- ⚠️ Avec Huawei Health : pas de synchronisation en arrière-plan dans un premier temps ; le détail minute par minute dépend de l'appareil qui compte (une montre Huawei l'envoie, le podomètre d'un téléphone non Huawei non).
 - ⚠️ Un retour vers une source qui compte moins ne corrige pas les jours déjà envoyés.
 
 ## Points ouverts
@@ -220,11 +238,10 @@ Aucun risque de triche nouveau : un client peut déjà envoyer n'importe quel to
 3. **Limite d'historique de l'API REST** (environ 60 jours constatés, pour 1 mois demandé) : à comprendre avant de s'y fier ; l'application s'en tient à 30 jours.
 4. **Mémoriser la source de chaque jour** sur le serveur (support, diagnostic). Non retenu pour l'instant : demanderait une migration et un champ d'API.
 5. **Historique à la première connexion** (2026-11-25) — **réglé le 2026-11-26** (1.17.0, confirmé chez la testeuse le jour même : 30 jours lus) : sans le scope `https://www.huawei.com/healthkit/historydata.open.month`, Huawei ne sert que les données postérieures à l'autorisation ([Reading Historical Data](https://developer.huawei.com/consumer/en/doc/development/HMSCore-Guides/historydata-open-0000001209921350)). Il était demandé sur HUAWEI Developers (« Reading historical data / 1 month ») mais pas à la connexion : la connexion le demande désormais, case facultative pour l'utilisateur. Constat d'origine : chez la testeuse, l'API n'a renvoyé que le jour même, alors que le Pixel en reçoit 30. Huawei ne donne peut-être que les données postérieures à l'autorisation de l'utilisateur, ou la synchronisation cloud venait d'être activée ; à trancher avec le diagnostic des jours suivants. Si c'est la règle de Huawei, revoir la phrase de confirmation (« les 30 derniers jours seront relus ») et la conséquence « 30 jours d'historique dès la connexion ».
-6. **Détail dans la journée** (2026-11-25) : le regroupement par durée (`groupByTime.duration`) donne des pas heure par heure avec une montre Huawei, rien avec le podomètre d'un téléphone non Huawei (section 16 de l'intégration Huawei). **Décidé le 2026-11-26** (1.16.0) : Statistiques → 1j lit les pas heure par heure du jour affiché par l'API REST, et trace la courbe quand au moins une heure a des pas ; sinon, un message dit que l'appareil n'envoie que le total du jour. Ce détail reste sur le téléphone (seul le total du jour va au serveur). L'inactivité et le score demandent la minute, toujours non vérifiée : décision à part.
+6. **Détail dans la journée** (2026-11-25) : le regroupement par durée (`groupByTime.duration`) donne des pas heure par heure avec une montre Huawei, rien avec le podomètre d'un téléphone non Huawei (section 16 de l'intégration Huawei). **Décidé le 2026-11-26** (1.16.0) : Statistiques → 1j lit les pas heure par heure du jour affiché par l'API REST, et trace la courbe quand au moins une heure a des pas ; sinon, un message dit que l'appareil n'envoie que le total du jour. Ce détail reste sur le téléphone (seul le total du jour va au serveur). L'inactivité et le score demandent la minute : vérifiée le 2026-11-30, voir « Les pas minute par minute de Huawei Health ».
 7. **HMS Core** : gardé pour la connexion, comme Health Sync l'exige. Une connexion OAuth web sans HMS Core est possible, mais l'échange du code demande un secret client, donc notre serveur (sauf si Huawei accepte PKCE, non vérifié) : à reconsidérer seulement si l'installation de HMS Core rebute des utilisateurs. **Repris le 2026-11-26** : le gel de HMS Core touche aussi la connexion et le retrait (contourné dans la 1.16.0), et Huawei documente une variante PKCE ; ce qu'on sait est dans l'intégration Huawei, section 16 (« Connexion par OAuth Web »). Proposé dans l'[ADR 0016](0016-huawei-health-through-the-server.md) : autorisation par notre serveur, sans SDK HMS (l'option 3 ci-dessus).
 
 ## Hors de cette décision
 
 - Additionner ou fusionner plusieurs sources.
 - Écrire des pas dans Santé Connect ou dans Huawei Health (pont entre les deux, écarté le 2026-10-04).
-- Le détail minute par minute de Huawei Health.
